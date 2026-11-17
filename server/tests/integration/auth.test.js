@@ -121,6 +121,28 @@ test("changing the password issues a fresh cookie and kills the old one", async 
   assert.equal((await login(user.email, "NewSecret#456")).status, 200);
 });
 
+test("superadmin reset invalidates old sessions and the temporary password starts a valid session", async () => {
+  const superadmin = await makeUser({ role: "superadmin" });
+  const target = await makeUser();
+  const superadminSession = await login(superadmin.email);
+  const oldTargetSession = await login(target.email);
+
+  const reset = await call(`/api/users/${target._id}/reset-password`, {
+    method: "POST",
+    cookie: superadminSession.cookie,
+  });
+
+  assert.equal(reset.status, 200);
+  assert.equal((await call("/api/auth/me", { cookie: oldTargetSession.cookie })).status, 401);
+
+  const newTargetSession = await login(target.email, reset.body.tempPassword);
+  assert.equal(newTargetSession.status, 200);
+  assert.equal(
+    (await call("/api/auth/me", { cookie: newTargetSession.cookie })).body.mustChangePassword,
+    true,
+  );
+});
+
 test("a user who must change their password is locked out of everything else", async () => {
   const user = await makeUser({ mustChangePassword: true });
   const session = await login(user.email);

@@ -53,6 +53,11 @@ export async function login(req, res) {
     result = await loginUser({ email, password });
   } catch (error) {
     if (error.status === 401) {
+      console.warn("[auth] login rejected", {
+        reason: "invalid_credentials",
+        method: req.method,
+        path: req.path,
+      });
       res.status(401).json({ message: error.message });
       await recordFailedLogin(email, req);
       return;
@@ -70,6 +75,16 @@ export async function login(req, res) {
       req,
     });
   }
+
+  console.info("[auth] login succeeded", {
+    role: user.role,
+    tokenIssued: true,
+    transport: "httpOnly-cookie",
+    cookieDomain: "host-only",
+    cookieSecure: cookieOptions.secure,
+    cookieSameSite: cookieOptions.sameSite,
+    cookieMaxAgeMs: cookieOptions.maxAge,
+  });
   return res.cookie("token", token, cookieOptions).json(user);
 }
 
@@ -91,21 +106,33 @@ export function me(req, res) {
 
 export async function changePasswordHandler(req, res) {
   const { currentPassword, newPassword } = req.body;
+  let result;
+
   try {
-    const { token, user } = await changePassword(req.user._id, {
+    result = await changePassword(req.user._id, {
       currentPassword,
       newPassword,
     });
-    res.cookie("token", token, cookieOptions).json(user);
   } catch (error) {
     if (error.status === 400)
       return res.status(400).json({ message: error.message });
     console.error("change-password error:", error);
-    res.status(500).json({ message: "Could not change password" });
+    return res.status(500).json({ message: "Could not change password" });
   }
 
   if (req.user.role !== "guest") {
     await logAction({ actor: req.user, action: "auth.change_password", req });
   }
+
+  console.info("[auth] password changed; fresh token issued", {
+    role: result.user.role,
+    tokenIssued: true,
+    transport: "httpOnly-cookie",
+    cookieDomain: "host-only",
+    cookieSecure: cookieOptions.secure,
+    cookieSameSite: cookieOptions.sameSite,
+    cookieMaxAgeMs: cookieOptions.maxAge,
+  });
+  return res.cookie("token", result.token, cookieOptions).json(result.user);
 }
 

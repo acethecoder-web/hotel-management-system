@@ -38,15 +38,6 @@ function LoginPage() {
     }
   }
 
-  if (!loading && user) {
-    return (
-      <Navigate
-        to={user.mustChangePassword ? "/change-password" : "/rooms"}
-        replace
-      />
-    );
-  }
-
   return (
     <div className="auth-card">
       <h1>Log in</h1>

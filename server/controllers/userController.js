@@ -98,6 +98,11 @@ export async function resetPassword(req, res) {
       target,
       req,
     });
+    console.info("[auth] password reset completed", {
+      targetRole: user.role,
+      sessionsInvalidated: true,
+      mustChangePassword: true,
+    });
     res.json({ user, tempPassword });
   } catch (error) {
     handleError(res, error, "resetPassword");
