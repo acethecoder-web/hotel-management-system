@@ -5,6 +5,7 @@ import { useAuth } from "../hooks/useAuth";
 function LoginPage() {
   const { user, loading, login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -28,7 +29,7 @@ function LoginPage() {
     setError("");
     setSubmitting(true);
     try {
-      const user = await login({ email, password });
+      const loggedIn = await login({ email, password });
       navigate(loggedIn.mustChangePassword ? "/change-password" : from);
     } catch (err) {
       setError(err.message);

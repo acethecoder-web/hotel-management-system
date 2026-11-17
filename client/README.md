@@ -1,5 +1,15 @@
 # React + Vite
 
+## Render deployment
+
+The API uses an HttpOnly cookie for authentication. When the frontend and API are on separate `onrender.com` hostnames, browsers can treat the API cookie as third-party storage and block it. To keep authenticated requests same-origin:
+
+1. In the frontend Render Static Site settings, remove `VITE_API_URL` (or set it to an empty value) so API calls use the frontend hostname.
+2. Add a **Rewrite** rule with source `/api/*` and destination `https://hotel-management-system-7347.onrender.com/api/*`.
+3. Set the API service's `CLIENT_URL` to the frontend origin only, without a path or trailing slash: `https://hotel-management-system-frontend1.onrender.com`.
+
+Use a rewrite, not a redirect; a redirect would send the browser back to the separate API hostname.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

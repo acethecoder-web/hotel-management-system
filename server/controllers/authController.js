@@ -47,18 +47,22 @@ async function recordFailedLogin(email, req) {
 
 export async function login(req, res) {
   const { email, password } = req.body;
+  let result;
+
   try {
-    const { token, user } = await loginUser({ email, password });
-    res.cookie("token", token, cookieOptions).json(user);
+    result = await loginUser({ email, password });
   } catch (error) {
     if (error.status === 401) {
-  res.status(401).json({ message: error.message });
-  await recordFailedLogin(email, req); 
-  return;
-}
+      res.status(401).json({ message: error.message });
+      await recordFailedLogin(email, req);
+      return;
+    }
+
+    console.error("login error:", error);
+    return res.status(500).json({ message: "Login failed" });
   }
 
-  const { token, user } = await loginUser({ email, password });
+  const { token, user } = result;
   if (user.role !== "guest") {
     await logAction({
       actor: { _id: user.id, name: user.name, email: user.email },
@@ -66,7 +70,7 @@ export async function login(req, res) {
       req,
     });
   }
-  res.cookie("token", token, cookieOptions).json(user);
+  return res.cookie("token", token, cookieOptions).json(user);
 }
 
 export function logout(req, res) {
