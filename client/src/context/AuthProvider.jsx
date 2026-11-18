@@ -6,6 +6,8 @@ import {
   meRequest,
 } from "../services/authService";
 
+import { getToken, setToken, clearToken } from "../services/api";
+
 async function readSession() {
   try {
     return { sessionUser: await meRequest(), error: null };
@@ -13,80 +15,48 @@ async function readSession() {
     return { sessionUser: null, error };
   }
 }
-
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true); // true until /me answers
-  const [sessionError, setSessionError] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-  const applySessionResult = useCallback(({ sessionUser, error }) => {
-    if (!error) {
-      setUser(sessionUser);
-      setSessionError(null);
-      console.info("[auth] session restored", {
-        role: sessionUser.role,
-        tokenTransport: "httpOnly-cookie",
-      });
-      return;
+  // On page load: only check the server if a token exists. No token means logged out.
+  useEffect(() => {
+    async function checkSession() {
+      if (!getToken()) {
+        setLoading(false);
+        return;
+      }
+      try {
+        setUser(await meRequest());
+      } catch {
+        clearToken();
+        setUser(null);
+      } finally {
+        setLoading(false);
+      }
     }
-
-    setUser(null);
-    if (error.status === 401) {
-      setSessionError(null);
-      console.info("[auth] no valid browser session", { status: error.status });
-    } else {
-      setSessionError(error);
-      console.error("[auth] session check failed", {
-        status: error.status ?? null,
-        message: error.message,
-      });
-    }
+    checkSession();
   }, []);
 
-  const retrySession = useCallback(() => {
-    setLoading(true);
-    setSessionError(null);
-    readSession().then((result) => {
-      applySessionResult(result);
-      setLoading(false);
-    });
-  }, [applySessionResult]);
-
+  // Any request that gets a 401 ends the session everywhere in the app
   useEffect(() => {
-    let active = true;
-    readSession().then((result) => {
-      if (!active) return;
-      applySessionResult(result);
-      setLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [applySessionResult]);
+    const onExpired = () => setUser(null);
+    window.addEventListener("auth:expired", onExpired);
+    return () => window.removeEventListener("auth:expired", onExpired);
+  }, []);
 
   async function login(credentials) {
-    const loggedIn = await loginRequest(credentials);
-    setSessionError(null);
+    const { token, user: loggedIn } = await loginRequest(credentials);
+    setToken(token);
     setUser(loggedIn);
     return loggedIn;
   }
 
-  async function logout() {
-    try {
-      await logoutRequest();
-    } finally {
-      setUser(null);
-    }
+  function logout() {
+    clearToken();
+    setUser(null);
   }
 
-  const value = {
-    user,
-    setUser,
-    loading,
-    sessionError,
-    retrySession,
-    login,
-    logout,
-  };
+  const value = { user, setUser, loading, login, logout };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -2,7 +2,6 @@ import express from "express";
 import cors from "cors";
 import roomRoutes from "./routes/roomRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
-import cookieParser from "cookie-parser";
 import userRoutes from "./routes/userRoutes.js";
 import auditRoutes from "./routes/auditRoutes.js";
 import bookingRoutes from "./routes/bookingRoutes.js";

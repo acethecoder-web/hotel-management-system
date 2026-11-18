@@ -3,7 +3,6 @@ import {
   loginUser,
   changePassword,
 } from "../services/authService.js";
-import { cookieOptions } from "../config/cookie.js";
 
 import { logAction } from "../services/auditService.js";
 
@@ -47,92 +46,44 @@ async function recordFailedLogin(email, req) {
 
 export async function login(req, res) {
   const { email, password } = req.body;
-  let result;
-
   try {
-    result = await loginUser({ email, password });
+    const { token, user } = await loginUser({ email, password });
+    if (user.role !== "guest") {
+      await logAction({
+        actor: { _id: user.id, name: user.name, email: user.email },
+        action: "auth.login",
+        req,
+      });
+    }
+    res.json({ token, user });
   } catch (error) {
     if (error.status === 401) {
-      console.warn("[auth] login rejected", {
-        reason: "invalid_credentials",
-        method: req.method,
-        path: req.path,
-      });
       res.status(401).json({ message: error.message });
       await recordFailedLogin(email, req);
       return;
     }
-
     console.error("login error:", error);
-    return res.status(500).json({ message: "Login failed" });
+    res.status(500).json({ message: "Login failed" });
   }
-
-  const { token, user } = result;
-  if (user.role !== "guest") {
-    await logAction({
-      actor: { _id: user.id, name: user.name, email: user.email },
-      action: "auth.login",
-      req,
-    });
-  }
-
-  console.info("[auth] login succeeded", {
-    role: user.role,
-    tokenIssued: true,
-    transport: "httpOnly-cookie",
-    cookieDomain: "host-only",
-    cookieSecure: cookieOptions.secure,
-    cookieSameSite: cookieOptions.sameSite,
-    cookieMaxAgeMs: cookieOptions.maxAge,
-  });
-  return res.cookie("token", token, cookieOptions).json(user);
 }
 
 export function logout(req, res) {
-  const { maxAge, ...clearOptions } = cookieOptions;
-  res.clearCookie("token", clearOptions).json({ message: "Logged out" });
-}
-
-export function me(req, res) {
-  const u = req.user;
-  res.json({
-    id: u._id,
-    name: u.name,
-    email: u.email,
-    role: u.role,
-    mustChangePassword: u.mustChangePassword,
-  });
+  res.clearCookie("token", { path: "/", httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" });
+  res.json({ message: "Logged out" });
 }
 
 export async function changePasswordHandler(req, res) {
   const { currentPassword, newPassword } = req.body;
-  let result;
-
   try {
-    result = await changePassword(req.user._id, {
-      currentPassword,
-      newPassword,
-    });
+    const { token, user } = await changePassword(req.user._id, { currentPassword, newPassword });
+    if (req.user.role !== "guest") {
+      await logAction({ actor: req.user, action: "auth.change_password", req });
+    }
+    res.json({ token, user });
   } catch (error) {
-    if (error.status === 400)
-      return res.status(400).json({ message: error.message });
+    if (error.status === 400) return res.status(400).json({ message: error.message });
     console.error("change-password error:", error);
-    return res.status(500).json({ message: "Could not change password" });
+    res.status(500).json({ message: "Could not change password" });
   }
-
-  if (req.user.role !== "guest") {
-    await logAction({ actor: req.user, action: "auth.change_password", req });
-  }
-
-  console.info("[auth] password changed; fresh token issued", {
-    role: result.user.role,
-    tokenIssued: true,
-    transport: "httpOnly-cookie",
-    cookieDomain: "host-only",
-    cookieSecure: cookieOptions.secure,
-    cookieSameSite: cookieOptions.sameSite,
-    cookieMaxAgeMs: cookieOptions.maxAge,
-  });
-  return res.cookie("token", result.token, cookieOptions).json(result.user);
 }
 

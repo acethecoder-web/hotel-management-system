@@ -1,4 +1,9 @@
 const API_URL = import.meta.env.VITE_API_URL ?? "";
+const KEY = "hotel_token";
+
+
+
+
 const IS_CROSS_ORIGIN_API =
   API_URL !== "" &&
   new URL(API_URL, window.location.origin).origin !== window.location.origin;
@@ -9,55 +14,35 @@ if (import.meta.env.PROD && IS_CROSS_ORIGIN_API) {
   );
 }
 
+export const getToken = () => sessionStorage.getItem(KEY);
+export const setToken = (token) => sessionStorage.setItem(KEY, token);
+export const clearToken = () => sessionStorage.removeItem(KEY);
 export async function api(path, { method = "GET", body } = {}) {
-  const isForm = body instanceof FormData; 
-  const isAuthRequest = path.startsWith("/api/auth/");
+  const isForm = body instanceof FormData;
+  const token = getToken();
 
-  if (isAuthRequest) {
-    console.info("[auth] API request", {
-      method,
-      path,
-      credentials: "include",
-      crossOrigin: IS_CROSS_ORIGIN_API,
-    });
-  }
-
-  let response;
-  try {
-    response = await fetch(`${API_URL}${path}`, {
-      method,
-      credentials: "include",
-      headers: body && !isForm ? { "Content-Type": "application/json" } : undefined,
-      body: body ? (isForm ? body : JSON.stringify(body)) : undefined,
-    });
-  } catch (error) {
-    console.error("[api] request failed before receiving a response", {
-      method,
-      path,
-      message: error.message,
-    });
-    throw error;
-  }
-
-  if (isAuthRequest) {
-    console.info("[auth] API response", {
-      method,
-      path,
-      status: response.status,
-    });
-  }
-  if (response.status === 401) {
-    console.warn("[auth] API returned unauthorized", { method, path });
-  }
+  const response = await fetch(`${API_URL}${path}`, {
+    method,
+    headers: {
+      ...(body && !isForm ? { "Content-Type": "application/json" } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: body ? (isForm ? body : JSON.stringify(body)) : undefined,
+  });
 
   let data = null;
   try {
     data = await response.json();
-  } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
+  } catch {
+    // no JSON body
   }
 
   if (!response.ok) {
+    if (response.status === 401 && token) {
+      // The session ended (password changed, archived, or expired). Tell the app once.
+      clearToken();
+      window.dispatchEvent(new Event("auth:expired"));
+    }
     const error = new Error(data?.message || "Something went wrong");
     error.status = response.status;
     error.code = data?.code;

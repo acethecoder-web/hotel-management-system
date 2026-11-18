@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { changePasswordRequest } from "../services/authService";
+import { setToken } from "../services/api";
+
 
 function ChangePasswordPage() {
   const { user, setUser } = useAuth();
@@ -33,8 +35,9 @@ function ChangePasswordPage() {
         currentPassword: form.currentPassword,
         newPassword: form.newPassword,
       });
-      setUser(updatedUser); // flag is now false, the app unlocks
-      navigate("/rooms");
+     setToken(token);  
+setUser(updated);
+navigate("/rooms");
     } catch (err) {
       setError(err.message);
     } finally {
